@@ -100,3 +100,5 @@ details > summary { cursor: pointer; font-weight: 600; font-size: 15px; }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
 #toast.err { background: var(--err); }
 #toast.ok { background: var(--ok); }
+.boldbtn { font-weight: 800; min-width: 46px; }
+.boldbtn.on { background: var(--accent); color: #fff; }

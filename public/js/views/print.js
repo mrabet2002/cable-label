@@ -22,9 +22,13 @@ export function mount(el, params) {
       <div><label class="f" for="from">From</label><input id="from" autocomplete="off" placeholder="e.g. PP1-12" value="${esc(draft.from)}"></div>
       <button class="btn small secondary" id="swap" type="button" style="flex:none;height:46px" aria-label="Swap from and to">⇄</button>
       <div><label class="f" for="to">To</label><input id="to" autocomplete="off" placeholder="e.g. SW2-P24" value="${esc(draft.to)}"></div>
+      <button class="btn small secondary boldbtn" id="boldDetail" type="button" style="flex:none;height:46px" aria-label="Bold from/to" aria-pressed="false">B</button>
     </div>
     <label class="f" for="note">Note (optional)</label>
-    <input id="note" autocomplete="off" placeholder="e.g. VLAN 20 · Cat6" value="${esc(draft.note)}">
+    <div class="row">
+      <input id="note" autocomplete="off" placeholder="e.g. VLAN 20 · Cat6" value="${esc(draft.note)}">
+      <button class="btn small secondary boldbtn" id="boldNote" type="button" style="flex:none;height:46px" aria-label="Bold note" aria-pressed="false">B</button>
+    </div>
   </section>
 
   <section class="card">
@@ -48,6 +52,7 @@ export function mount(el, params) {
 
   const pv = $('#pv', el);
   const fields = ['cid', 'from', 'to', 'note'];
+  const BOLD = [['#boldDetail', 'detailWeight'], ['#boldNote', 'noteWeight']];
   const label = () => ({ cableId: $('#cid', el).value.trim(), from: $('#from', el).value.trim(), to: $('#to', el).value.trim(), note: $('#note', el).value.trim() });
   const HINTS = {
     standard: 'One block of text on the label.',
@@ -63,6 +68,11 @@ export function mount(el, params) {
     $$('#layout button', el).forEach(b => b.classList.toggle('on', b.dataset.v === settings.layout));
     const mode = !settings.qrEnabled ? 'off' : settings.qrOnly ? 'only' : 'text';
     $$('#qrMode button', el).forEach(b => b.classList.toggle('on', b.dataset.v === mode));
+    for (const [id, key] of BOLD) {
+      const on = +settings[key] >= 700;
+      $(id, el).classList.toggle('on', on);
+      $(id, el).setAttribute('aria-pressed', on);
+    }
     $('#layoutHint', el).textContent = HINTS[settings.layout] || '';
     $('#print', el).textContent = `Print ${settings.copies} label${settings.copies > 1 ? 's' : ''}`;
   }
@@ -71,6 +81,7 @@ export function mount(el, params) {
   $$('#layout button', el).forEach(b => b.onclick = () => { saveSettings({ layout: b.dataset.v }); refresh(); });
   $('#inc', el).onclick = () => { $('#cid', el).value = nextId($('#cid', el).value); refresh(); };
   $('#dec', el).onclick = () => { $('#cid', el).value = prevId($('#cid', el).value); refresh(); };
+  for (const [id, key] of BOLD) $(id, el).onclick = () => { saveSettings({ [key]: +settings[key] >= 700 ? '400' : '700' }); refresh(); };
   $('#swap', el).onclick = () => { const f = $('#from', el), t = $('#to', el); [f.value, t.value] = [t.value, f.value]; refresh(); };
   $$('#qrMode button', el).forEach(b => b.onclick = () => {
     saveSettings({ qrEnabled: b.dataset.v !== 'off', qrOnly: b.dataset.v === 'only' });
