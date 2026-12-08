@@ -8,7 +8,7 @@ export const DEFAULTS = {
   rotate: false, invert: false, border: false,
   layout: 'standard', copies: 2, autoIncrement: true,
   // Text: size in mm (0 = auto-fit), CSS weight, alignment, direction in degrees
-  idSize: 0, idWeight: '700', detailSize: 0, detailWeight: '400',
+  idSize: 0, idWeight: '700', detailSize: 0, detailWeight: '400', noteSize: 0, noteWeight: '400',
   textAlign: 'center', textValign: 'middle', textRotation: 0,
   textFit: 'wrap', // long text: 'wrap' onto new lines (size kept) or 'shrink' to one line
   // Flag: halves side by side or at the two ends of the paper; text centred or at the outer ends
@@ -23,7 +23,7 @@ export const DEFAULTS = {
 
 /** Settings saved with a label-size preset, so a preset fully describes a label style. */
 export const PRESET_KEYS = ['widthMm', 'heightMm', 'gapMm', 'media', 'layout',
-  'idSize', 'idWeight', 'detailSize', 'detailWeight', 'textAlign', 'textValign', 'textRotation',
+  'idSize', 'idWeight', 'detailSize', 'detailWeight', 'noteSize', 'noteWeight', 'textAlign', 'textValign', 'textRotation',
   'flagAxis', 'flagPosition', 'flagFlip', 'flagWrapMm',
   'textFit', 'qrEnabled', 'qrOnly', 'qrContent', 'qrTemplate', 'qrSize', 'qrPosition', 'qrEcc'];
 

@@ -65,6 +65,10 @@ export function mount(el) {
       ${num('detailSize', 'From/to size (mm, 0 = auto)', 0.5, 'min="0" max="20"')}
       <div><label class="f" for="detailWeight">From/to weight</label><select id="detailWeight" data-key="detailWeight">${weights()}</select></div>
     </div>
+    <div class="row">
+      ${num('noteSize', 'Note size (mm, 0 = auto)', 0.5, 'min="0" max="20"')}
+      <div><label class="f" for="noteWeight">Note weight</label><select id="noteWeight" data-key="noteWeight">${weights()}</select></div>
+    </div>
     <label class="f">Horizontal position</label>
     <div class="seg" data-seg="textAlign"><button type="button" data-v="left">Left</button><button type="button" data-v="center">Center</button><button type="button" data-v="right">Right</button></div>
     <label class="f">Vertical position</label>
@@ -136,7 +140,7 @@ export function mount(el) {
   <p class="hint" style="text-align:center">Cable Labels · data is stored only on this phone</p>`;
 
   // Simple bound fields (every change refreshes the text preview)
-  for (const id of ['widthMm', 'heightMm', 'gapMm', 'density', 'speed', 'offsetX', 'offsetY', 'chunk', 'delay', 'idSize', 'detailSize', 'flagWrapMm', 'qrSize']) {
+  for (const id of ['widthMm', 'heightMm', 'gapMm', 'density', 'speed', 'offsetX', 'offsetY', 'chunk', 'delay', 'idSize', 'detailSize', 'noteSize', 'flagWrapMm', 'qrSize']) {
     $(`#${id}`, el).addEventListener('input', e => {
       const v = parseFloat(e.target.value);
       if (Number.isFinite(v)) { saveSettings({ [id]: v }); preview(); }

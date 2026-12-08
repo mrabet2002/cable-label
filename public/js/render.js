@@ -70,7 +70,7 @@ function block(ctx, w, h, l, t, align, valign) {
   const rows = [];
   if (id) rows.push({ text: id, weight: t.idWeight, mm: +t.idSize, share: 0.55 });
   if (route) rows.push({ text: route, weight: t.detailWeight, mm: +t.detailSize, share: 0.27 });
-  if (note) rows.push({ text: note, weight: t.detailWeight, mm: +t.detailSize * 0.8, share: 0.18 });
+  if (note) rows.push({ text: note, weight: t.noteWeight, mm: +t.noteSize, share: 0.18 });
   if (!rows.length) return;
   const shares = rows.reduce((n, r) => n + r.share, 0);
   const base = r => r.mm > 0 ? r.mm * DPMM : (innerH * r.share / shares) * 0.85;
@@ -179,6 +179,7 @@ function alignToward(dx, dy, deg, t) {
 
 const textOpts = s => ({
   idSize: s.idSize, idWeight: s.idWeight, detailSize: s.detailSize, detailWeight: s.detailWeight,
+  noteSize: s.noteSize, noteWeight: s.noteWeight || '400',
   align: s.textAlign, valign: s.textValign, rotation: +s.textRotation || 0, fit: s.textFit,
 });
 
