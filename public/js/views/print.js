@@ -31,7 +31,7 @@ export function mount(el, params) {
     <div class="seg" id="layout">${LAYOUTS.map(([v, t]) => `<button type="button" data-v="${v}">${t}</button>`).join('')}</div>
     <p class="hint" id="layoutHint"></p>
     <div class="preview-wrap" style="margin-top:10px"><canvas class="preview" id="pv"></canvas></div>
-    <p class="hint" style="text-align:center">${settings.widthMm} × ${settings.heightMm} mm · <a href="#settings" id="sizeLink">change</a></p>
+    <p class="hint" style="text-align:center">${settings.widthMm} × ${settings.heightMm} mm · <a href="#settings" id="sizeLink">size &amp; text settings</a></p>
   </section>
 
   <section class="card">
@@ -49,7 +49,7 @@ export function mount(el, params) {
   const label = () => ({ cableId: $('#cid', el).value.trim(), from: $('#from', el).value.trim(), to: $('#to', el).value.trim(), note: $('#note', el).value.trim() });
   const HINTS = {
     standard: 'One block of text on the label.',
-    flag: 'Text on both halves — fold the middle around the cable so the two halves stick together.',
+    flag: 'Text on both halves — fold the middle around the cable so the two halves stick together. Text position/direction: Settings → Text & layout.',
     wrap: 'Text repeated in rows — wrap the label around the cable, readable from any side.',
   };
 

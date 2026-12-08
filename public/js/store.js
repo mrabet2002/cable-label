@@ -7,11 +7,21 @@ export const DEFAULTS = {
   density: 8, speed: 4, offsetX: 0, offsetY: 0,
   rotate: false, invert: false, border: false,
   layout: 'standard', copies: 2, autoIncrement: true,
+  // Text: size in mm (0 = auto-fit), CSS weight, alignment, direction in degrees
+  idSize: 0, idWeight: '700', detailSize: 0, detailWeight: '400',
+  textAlign: 'center', textValign: 'middle', textRotation: 0,
+  // Flag: halves side by side or at the two ends of the paper; text centred or at the outer ends
+  flagAxis: 'side', flagPosition: 'center', flagFlip: false, flagWrapMm: 0,
   chunk: 100, delay: 20, channel: '', extraService: '',
   presets: [
     { name: '40 × 30 mm', widthMm: 40, heightMm: 30, gapMm: 2, media: 'gap', layout: 'standard' },
   ],
 };
+
+/** Settings saved with a label-size preset, so a preset fully describes a label style. */
+export const PRESET_KEYS = ['widthMm', 'heightMm', 'gapMm', 'media', 'layout',
+  'idSize', 'idWeight', 'detailSize', 'detailWeight', 'textAlign', 'textValign', 'textRotation',
+  'flagAxis', 'flagPosition', 'flagFlip', 'flagWrapMm'];
 
 const read = (k, fallback) => {
   try { const v = JSON.parse(localStorage.getItem(k)); return v ?? fallback; } catch { return fallback; }

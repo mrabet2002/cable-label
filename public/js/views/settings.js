@@ -1,6 +1,9 @@
 import { $, $$, esc, toast, errorText } from '../ui.js';
-import { settings, saveSettings, DEFAULTS } from '../store.js';
+import { settings, saveSettings, DEFAULTS, PRESET_KEYS, draft } from '../store.js';
 import { printer, BlePrinter, connect, calibrate, feed, selfTest } from '../print-service.js';
+import { renderLabel } from '../render.js';
+
+const weights = () => '<option value="400">Normal</option><option value="700">Bold</option><option value="900">Extra bold</option>';
 
 const num = (id, label, step = 1, extra = '') =>
   `<div><label class="f" for="${id}">${label}</label><input id="${id}" type="number" inputmode="decimal" step="${step}" ${extra} value="${esc(settings[id])}"></div>`;
@@ -31,6 +34,42 @@ export function mount(el) {
     <p class="hint">After loading a new roll or changing size: calibrate once (the printer feeds a few labels).</p>
   </section>
 
+  <section class="card" id="textCard">
+    <h2>Text &amp; layout</h2>
+    <div class="seg" data-seg="layout"><button type="button" data-v="standard">Standard</button><button type="button" data-v="flag">Flag</button><button type="button" data-v="wrap">Wrap</button></div>
+    <div class="preview-wrap" style="margin-top:10px"><canvas class="preview" id="tpv"></canvas></div>
+    <p class="hint" style="text-align:center">Preview uses the label from the Print screen</p>
+
+    <div class="row">
+      ${num('idSize', 'ID size (mm, 0 = auto)', 0.5, 'min="0" max="40"')}
+      <div><label class="f" for="idWeight">ID weight</label><select id="idWeight" data-key="idWeight">${weights()}</select></div>
+    </div>
+    <div class="row">
+      ${num('detailSize', 'From/to size (mm, 0 = auto)', 0.5, 'min="0" max="20"')}
+      <div><label class="f" for="detailWeight">From/to weight</label><select id="detailWeight" data-key="detailWeight">${weights()}</select></div>
+    </div>
+    <label class="f">Horizontal position</label>
+    <div class="seg" data-seg="textAlign"><button type="button" data-v="left">Left</button><button type="button" data-v="center">Center</button><button type="button" data-v="right">Right</button></div>
+    <label class="f">Vertical position</label>
+    <div class="seg" data-seg="textValign"><button type="button" data-v="top">Top</button><button type="button" data-v="middle">Middle</button><button type="button" data-v="bottom">Bottom</button></div>
+    <label class="f" for="textRotation">Text direction</label>
+    <select id="textRotation" data-key="textRotation" data-num>
+      <option value="0">Normal (0°)</option><option value="90">Rotated right (90°)</option>
+      <option value="180">Upside down (180°)</option><option value="270">Rotated left (270°)</option>
+    </select>
+
+    <div id="flagBox">
+      <h2 style="margin-top:16px">Flag options</h2>
+      <label class="f">Halves</label>
+      <div class="seg" data-seg="flagAxis"><button type="button" data-v="side">Left | Right</button><button type="button" data-v="ends">Top | Bottom (paper ends)</button></div>
+      <label class="f">Text in each half</label>
+      <div class="seg" data-seg="flagPosition"><button type="button" data-v="center">Centered</button><button type="button" data-v="outer">At the outer ends</button></div>
+      <label class="toggle"><span>Second half upside down</span><input type="checkbox" id="flagFlip" data-key="flagFlip"></label>
+      ${num('flagWrapMm', 'Blank zone around the cable (mm)', 0.5, 'min="0" max="60"')}
+      <p class="hint">Tip: for IDs at both ends of the paper, one upside down: Top | Bottom + At the outer ends + Second half upside down.</p>
+    </div>
+  </section>
+
   <section class="card">
     <h2>Print quality &amp; position</h2>
     <div class="row">${num('density', 'Darkness (0–15)', 1, 'min="0" max="15"')}${num('speed', 'Speed (1–6)', 1, 'min="1" max="6"')}</div>
@@ -53,18 +92,36 @@ export function mount(el) {
   </section>
   <p class="hint" style="text-align:center">Cable Labels · data is stored only on this phone</p>`;
 
-  // Simple bound fields
-  for (const id of ['widthMm', 'heightMm', 'gapMm', 'density', 'speed', 'offsetX', 'offsetY', 'chunk', 'delay']) {
-    $(`#${id}`, el).addEventListener('change', e => {
+  // Simple bound fields (every change refreshes the text preview)
+  for (const id of ['widthMm', 'heightMm', 'gapMm', 'density', 'speed', 'offsetX', 'offsetY', 'chunk', 'delay', 'idSize', 'detailSize', 'flagWrapMm']) {
+    $(`#${id}`, el).addEventListener('input', e => {
       const v = parseFloat(e.target.value);
-      if (Number.isFinite(v)) saveSettings({ [id]: v }); else e.target.value = settings[id];
+      if (Number.isFinite(v)) { saveSettings({ [id]: v }); preview(); }
     });
+    $(`#${id}`, el).addEventListener('change', e => { if (!Number.isFinite(parseFloat(e.target.value))) e.target.value = settings[id]; });
   }
-  for (const id of ['rotate', 'border', 'invert']) {
+  for (const id of ['rotate', 'border', 'invert', 'flagFlip']) {
     const cb = $(`#${id}`, el);
     cb.checked = !!settings[id];
-    cb.onchange = () => saveSettings({ [id]: cb.checked });
+    cb.onchange = () => { saveSettings({ [id]: cb.checked }); preview(); };
   }
+  for (const sel of $$('select[data-key]', el)) {
+    const key = sel.dataset.key;
+    sel.value = String(settings[key]);
+    sel.onchange = () => { saveSettings({ [key]: 'num' in sel.dataset ? +sel.value : sel.value }); preview(); };
+  }
+  for (const seg of $$('[data-seg]', el)) {
+    const key = seg.dataset.seg;
+    $$('button', seg).forEach(b => b.onclick = () => { saveSettings({ [key]: b.dataset.v }); preview(); });
+  }
+  function preview() {
+    for (const seg of $$('[data-seg]', el)) $$('button', seg).forEach(b => b.classList.toggle('on', b.dataset.v === String(settings[seg.dataset.seg])));
+    $('#flagBox', el).hidden = settings.layout !== 'flag';
+    const cv = $('#tpv', el);
+    renderLabel(cv, draft, settings);
+    cv.style.width = Math.min(cv.width * 1.6, el.clientWidth - 56) + 'px';
+  }
+  preview();
   const media = $('#media', el);
   media.value = settings.media;
   media.onchange = () => saveSettings({ media: media.value });
@@ -79,14 +136,14 @@ export function mount(el) {
   presetSel.onchange = () => {
     const p = settings.presets[+presetSel.value];
     if (!p) return;
-    saveSettings({ widthMm: p.widthMm, heightMm: p.heightMm, gapMm: p.gapMm, media: p.media, layout: p.layout });
+    saveSettings(Object.fromEntries(PRESET_KEYS.filter(k => k in p).map(k => [k, p[k]])));
     toast(`Using ${p.name} — calibrate if you changed rolls`);
     mount(el);
   };
   $('#savePreset', el).onclick = () => {
     const name = prompt('Name for this label size', `${settings.widthMm} × ${settings.heightMm} mm ${settings.layout}`);
     if (!name) return;
-    const p = { name, widthMm: settings.widthMm, heightMm: settings.heightMm, gapMm: settings.gapMm, media: settings.media, layout: settings.layout };
+    const p = { name, ...Object.fromEntries(PRESET_KEYS.map(k => [k, settings[k]])) };
     saveSettings({ presets: [...settings.presets.filter(x => x.name !== name), p] });
     renderPresets();
     toast('Saved', 'ok');
