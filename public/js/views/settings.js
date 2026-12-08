@@ -1,7 +1,23 @@
 import { $, $$, esc, toast, errorText } from '../ui.js';
 import { settings, saveSettings, DEFAULTS, PRESET_KEYS, draft } from '../store.js';
 import { printer, BlePrinter, connect, calibrate, feed, selfTest } from '../print-service.js';
-import { renderLabel } from '../render.js';
+import { renderLabel, qrText, DPMM } from '../render.js';
+import { encodeQr } from '../qr.js';
+
+/** One-line status under the QR settings: content, size and whether it will scan reliably. */
+function qrInfo() {
+  if (!settings.qrEnabled) return '';
+  if (settings.layout === 'wrap') return 'QR codes are not printed on the Wrap layout.';
+  const text = qrText(draft, settings);
+  if (!text) return 'Nothing to encode yet (empty cable ID).';
+  let qr;
+  try { qr = encodeQr(text, settings.qrEcc); } catch { return 'Too much text for a QR code on this label — shorten the content.'; }
+  // Approximate side available: label height minus padding (or the fixed size)
+  const avail = +settings.qrSize > 0 ? settings.qrSize * DPMM : settings.heightMm * DPMM * 0.88;
+  const dots = Math.floor(avail / (qr.size + 4));
+  const warn = dots < 2 ? ' ⚠ Too small to scan reliably — make the label/QR bigger or use less text.' : '';
+  return `Encodes "${text.length > 40 ? text.slice(0, 40) + '…' : text}" · ${qr.size}×${qr.size} modules · ${(dots / DPMM).toFixed(2)} mm per module.${warn}`;
+}
 
 const weights = () => '<option value="400">Normal</option><option value="700">Bold</option><option value="900">Extra bold</option>';
 
@@ -68,6 +84,28 @@ export function mount(el) {
       ${num('flagWrapMm', 'Blank zone around the cable (mm)', 0.5, 'min="0" max="60"')}
       <p class="hint">Tip: for IDs at both ends of the paper, one upside down: Top | Bottom + At the outer ends + Second half upside down.</p>
     </div>
+
+    <h2 style="margin-top:16px">QR code</h2>
+    <label class="toggle"><span>Add a QR code</span><input type="checkbox" id="qrEnabled"></label>
+    <div id="qrBox">
+      <label class="f" for="qrContent">QR contains</label>
+      <select id="qrContent" data-key="qrContent">
+        <option value="id">Cable ID only</option>
+        <option value="details">ID, from → to and note</option>
+        <option value="custom">Custom text / link…</option>
+      </select>
+      <div id="qrTplBox"><label class="f" for="qrTemplate">Custom content</label>
+        <input id="qrTemplate" data-key="qrTemplate" autocomplete="off" autocapitalize="off" placeholder="https://inventory.example/cable/{id}">
+        <p class="hint">Placeholders: {id} {from} {to} {note}</p></div>
+      <label class="f">QR position (next to the text)</label>
+      <div class="seg" data-seg="qrPosition"><button type="button" data-v="left">Left</button><button type="button" data-v="right">Right</button></div>
+      <div class="row">
+        ${num('qrSize', 'QR size (mm, 0 = auto)', 0.5, 'min="0" max="60"')}
+        <div><label class="f" for="qrEcc">Damage tolerance</label><select id="qrEcc" data-key="qrEcc">
+          <option value="L">Low (smallest)</option><option value="M">Medium</option><option value="Q">High</option><option value="H">Highest</option></select></div>
+      </div>
+      <p class="hint" id="qrInfo"></p>
+    </div>
   </section>
 
   <section class="card">
@@ -93,14 +131,17 @@ export function mount(el) {
   <p class="hint" style="text-align:center">Cable Labels · data is stored only on this phone</p>`;
 
   // Simple bound fields (every change refreshes the text preview)
-  for (const id of ['widthMm', 'heightMm', 'gapMm', 'density', 'speed', 'offsetX', 'offsetY', 'chunk', 'delay', 'idSize', 'detailSize', 'flagWrapMm']) {
+  for (const id of ['widthMm', 'heightMm', 'gapMm', 'density', 'speed', 'offsetX', 'offsetY', 'chunk', 'delay', 'idSize', 'detailSize', 'flagWrapMm', 'qrSize']) {
     $(`#${id}`, el).addEventListener('input', e => {
       const v = parseFloat(e.target.value);
       if (Number.isFinite(v)) { saveSettings({ [id]: v }); preview(); }
     });
     $(`#${id}`, el).addEventListener('change', e => { if (!Number.isFinite(parseFloat(e.target.value))) e.target.value = settings[id]; });
   }
-  for (const id of ['rotate', 'border', 'invert', 'flagFlip']) {
+  const tpl = $('#qrTemplate', el);
+  tpl.value = settings.qrTemplate;
+  tpl.addEventListener('input', () => { saveSettings({ qrTemplate: tpl.value }); preview(); });
+  for (const id of ['rotate', 'border', 'invert', 'flagFlip', 'qrEnabled']) {
     const cb = $(`#${id}`, el);
     cb.checked = !!settings[id];
     cb.onchange = () => { saveSettings({ [id]: cb.checked }); preview(); };
@@ -117,6 +158,9 @@ export function mount(el) {
   function preview() {
     for (const seg of $$('[data-seg]', el)) $$('button', seg).forEach(b => b.classList.toggle('on', b.dataset.v === String(settings[seg.dataset.seg])));
     $('#flagBox', el).hidden = settings.layout !== 'flag';
+    $('#qrBox', el).hidden = !settings.qrEnabled;
+    $('#qrTplBox', el).hidden = settings.qrContent !== 'custom';
+    $('#qrInfo', el).textContent = qrInfo();
     const cv = $('#tpv', el);
     renderLabel(cv, draft, settings);
     cv.style.width = Math.min(cv.width * 1.6, el.clientWidth - 56) + 'px';

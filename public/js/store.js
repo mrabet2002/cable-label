@@ -12,6 +12,8 @@ export const DEFAULTS = {
   textAlign: 'center', textValign: 'middle', textRotation: 0,
   // Flag: halves side by side or at the two ends of the paper; text centred or at the outer ends
   flagAxis: 'side', flagPosition: 'center', flagFlip: false, flagWrapMm: 0,
+  // QR code: content = id | details | custom ({id} {from} {to} {note}); size in mm (0 = fit label height)
+  qrEnabled: false, qrContent: 'id', qrTemplate: '', qrSize: 0, qrPosition: 'left', qrEcc: 'M',
   chunk: 100, delay: 20, channel: '', extraService: '',
   presets: [
     { name: '40 × 30 mm', widthMm: 40, heightMm: 30, gapMm: 2, media: 'gap', layout: 'standard' },
@@ -21,7 +23,8 @@ export const DEFAULTS = {
 /** Settings saved with a label-size preset, so a preset fully describes a label style. */
 export const PRESET_KEYS = ['widthMm', 'heightMm', 'gapMm', 'media', 'layout',
   'idSize', 'idWeight', 'detailSize', 'detailWeight', 'textAlign', 'textValign', 'textRotation',
-  'flagAxis', 'flagPosition', 'flagFlip', 'flagWrapMm'];
+  'flagAxis', 'flagPosition', 'flagFlip', 'flagWrapMm',
+  'qrEnabled', 'qrContent', 'qrTemplate', 'qrSize', 'qrPosition', 'qrEcc'];
 
 const read = (k, fallback) => {
   try { const v = JSON.parse(localStorage.getItem(k)); return v ?? fallback; } catch { return fallback; }

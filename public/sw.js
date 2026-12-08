@@ -1,8 +1,8 @@
 // Offline support: network first (so deploys show up immediately), cache as fallback.
-const CACHE = 'cable-labels-v1';
+const CACHE = 'cable-labels-v2';
 const SHELL = [
   './', 'index.html', 'styles.css', 'manifest.webmanifest', 'test.html',
-  'js/app.js', 'js/ui.js', 'js/store.js', 'js/render.js', 'js/csv.js', 'js/print-service.js',
+  'js/app.js', 'js/ui.js', 'js/qr.js', 'js/store.js', 'js/render.js', 'js/csv.js', 'js/print-service.js',
   'js/printer/ble.js', 'js/printer/tspl.js',
   'js/views/print.js', 'js/views/batch.js', 'js/views/history.js', 'js/views/settings.js',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',

@@ -1,4 +1,6 @@
 // Draws a cable label onto a canvas at printer resolution.
+import { encodeQr, drawQr } from './qr.js';
+
 export const DPMM = 8; // 203 dpi
 
 const FONT = 'Arial, Helvetica, sans-serif';
@@ -54,6 +56,44 @@ function block(ctx, w, h, l, t, align, valign) {
   }
 }
 
+/** Text that goes into the QR code. */
+export function qrText(l, s) {
+  if (s.qrContent === 'custom') {
+    return (s.qrTemplate || '{id}')
+      .replaceAll('{id}', l.cableId || '').replaceAll('{from}', l.from || '')
+      .replaceAll('{to}', l.to || '').replaceAll('{note}', l.note || '');
+  }
+  if (s.qrContent === 'details') {
+    const route = (l.from || l.to) ? `${l.from || '?'} -> ${l.to || '?'}` : '';
+    return [l.cableId, route, l.note].filter(Boolean).join(' | ');
+  }
+  return l.cableId || '';
+}
+
+function makeQr(l, s) {
+  const text = qrText(l, s);
+  if (!text) return null;
+  try { return encodeQr(text, s.qrEcc || 'M'); } catch { return null; } // too long → label without QR
+}
+
+/** Text block, with the QR code beside it when enabled. Local frame (0,0,w,h). */
+function content(ctx, w, h, l, t, align, valign, qr, s) {
+  if (!qr) return block(ctx, w, h, l, t, align, valign);
+  const pad = Math.max(4, Math.round(Math.min(w, h) * 0.06));
+  const maxSide = Math.min(h - 2 * pad, Math.floor(w * 0.6));
+  const side = Math.floor(Math.min(maxSide, +s.qrSize > 0 ? s.qrSize * DPMM : maxSide));
+  const right = s.qrPosition === 'right';
+  const qx = right ? w - pad - side : pad, qy = Math.round((h - side) / 2);
+  drawQr(ctx, qr, qx, qy, side);
+  ctx.fillStyle = '#000';
+  const textW = w - side - pad;
+  if (textW < 4 * DPMM) return; // no room left for text
+  ctx.save();
+  ctx.translate(right ? 0 : side + pad, 0);
+  block(ctx, textW, h, l, t, align, valign);
+  ctx.restore();
+}
+
 function dashedLine(ctx, x1, y1, x2, y2) {
   ctx.save();
   ctx.setLineDash([6, 6]);
@@ -78,11 +118,11 @@ const textOpts = s => ({
   align: s.textAlign, valign: s.textValign, rotation: +s.textRotation || 0,
 });
 
-function flag(ctx, W, H, l, s, t) {
+function flag(ctx, W, H, l, s, t, qr) {
   const sideBySide = s.flagAxis !== 'ends';          // halves left|right, or top|bottom (along the paper)
   const len = sideBySide ? W : H, other = sideBySide ? H : W;
   const wrap = Math.min(len * 0.6, Math.max(0, +s.flagWrapMm || 0) * DPMM);
-  const half = (len - wrap) / 2;
+  const half = 2 * Math.floor((len - wrap) / 4); // even → crisp, integer-aligned halves
   const boxes = sideBySide
     ? [[0, 0, half, other], [len - half, 0, half, other]]
     : [[0, 0, other, half], [0, len - half, other, half]];
@@ -90,7 +130,7 @@ function flag(ctx, W, H, l, s, t) {
   boxes.forEach(([x, y, w, h], i) => {
     const deg = (t.rotation + (i === 1 && s.flagFlip ? 180 : 0)) % 360;
     const al = s.flagPosition === 'outer' ? alignToward(out[i][0], out[i][1], deg, t) : t;
-    inBox(ctx, x, y, w, h, deg, (lw, lh) => block(ctx, lw, lh, l, t, al.align, al.valign));
+    inBox(ctx, x, y, w, h, deg, (lw, lh) => content(ctx, lw, lh, l, t, al.align, al.valign, qr, s));
   });
   // Fold guides
   for (const p of wrap ? [half, len - half] : [len / 2]) {
@@ -104,7 +144,8 @@ function flag(ctx, W, H, l, s, t) {
  * @param s      settings (size, layout, text and flag options)
  */
 export function renderLabel(canvas, l, s) {
-  const W = Math.round(s.widthMm * DPMM), H = Math.round(s.heightMm * DPMM);
+  // Even dimensions keep rotated boxes on whole dots (sharp QR modules)
+  const W = 2 * Math.round(s.widthMm * DPMM / 2), H = 2 * Math.round(s.heightMm * DPMM / 2);
   canvas.width = W; canvas.height = H;
   const ctx = canvas.getContext('2d');
   ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
@@ -113,9 +154,10 @@ export function renderLabel(canvas, l, s) {
   ctx.translate(Math.round((+s.offsetX || 0) * DPMM), Math.round((+s.offsetY || 0) * DPMM));
   ctx.fillStyle = '#000'; ctx.strokeStyle = '#000';
   const t = textOpts(s);
+  const qr = s.qrEnabled && s.layout !== 'wrap' ? makeQr(l, s) : null;
 
   if (s.layout === 'flag') {
-    flag(ctx, W, H, l, s, t);
+    flag(ctx, W, H, l, s, t, qr);
   } else if (s.layout === 'wrap') {
     // Repeat a one-line summary so it can be read from any angle once wrapped.
     const line = [l.cableId, routeText(l)].filter(Boolean).join('  ');
@@ -130,7 +172,7 @@ export function renderLabel(canvas, l, s) {
       ctx.fillText(line, x, pitch * i + pitch / 2);
     }
   } else {
-    inBox(ctx, 0, 0, W, H, t.rotation, (lw, lh) => block(ctx, lw, lh, l, t, t.align, t.valign));
+    inBox(ctx, 0, 0, W, H, t.rotation, (lw, lh) => content(ctx, lw, lh, l, t, t.align, t.valign, qr, s));
   }
 
   if (s.border) { ctx.lineWidth = 3; ctx.strokeRect(2, 2, W - 4, H - 4); }

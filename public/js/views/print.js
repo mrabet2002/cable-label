@@ -30,6 +30,7 @@ export function mount(el, params) {
   <section class="card">
     <div class="seg" id="layout">${LAYOUTS.map(([v, t]) => `<button type="button" data-v="${v}">${t}</button>`).join('')}</div>
     <p class="hint" id="layoutHint"></p>
+    <label class="toggle"><span>QR code <small class="hint">(options in Settings)</small></span><input type="checkbox" id="qr" ${settings.qrEnabled ? 'checked' : ''}></label>
     <div class="preview-wrap" style="margin-top:10px"><canvas class="preview" id="pv"></canvas></div>
     <p class="hint" style="text-align:center">${settings.widthMm} × ${settings.heightMm} mm · <a href="#settings" id="sizeLink">size &amp; text settings</a></p>
   </section>
@@ -68,7 +69,8 @@ export function mount(el, params) {
   $('#inc', el).onclick = () => { $('#cid', el).value = nextId($('#cid', el).value); refresh(); };
   $('#dec', el).onclick = () => { $('#cid', el).value = prevId($('#cid', el).value); refresh(); };
   $('#swap', el).onclick = () => { const f = $('#from', el), t = $('#to', el); [f.value, t.value] = [t.value, f.value]; refresh(); };
-  $('#auto', el).onchange = e => saveSettings({ autoIncrement: e.target.checked });
+  $('#qr', el).onchange = e => { saveSettings({ qrEnabled: e.target.checked }); refresh(); };
+  $('#auto', el).onchange =e => saveSettings({ autoIncrement: e.target.checked });
   $('#sizeLink', el).onclick = e => { e.preventDefault(); dispatchEvent(new CustomEvent('app:go', { detail: { tab: 'settings' } })); };
   stepper(el, input => { saveSettings({ copies: +input.value }); refresh(); });
 
