@@ -1,6 +1,6 @@
 import { $, $$, esc, toast, errorText, stepper, stepperHtml } from '../ui.js';
 import { settings, saveSettings, draft, saveDraft } from '../store.js';
-import { renderLabel, nextId } from '../render.js';
+import { renderLabel, nextId, labelName, qrText } from '../render.js';
 import { printLabels, shareImage } from '../print-service.js';
 
 const LAYOUTS = [['standard', 'Standard'], ['flag', 'Flag'], ['wrap', 'Wrap']];
@@ -10,7 +10,7 @@ export function mount(el, params) {
 
   el.innerHTML = `
   <section class="card">
-    <label class="f" for="cid">Cable ID</label>
+    <label class="f" for="cid">Cable ID <small>(optional)</small></label>
     <div class="row" style="align-items:center">
       <input id="cid" class="big" autocomplete="off" autocapitalize="characters" value="${esc(draft.cableId)}">
       <div class="btns" style="flex:none">
@@ -30,7 +30,8 @@ export function mount(el, params) {
   <section class="card">
     <div class="seg" id="layout">${LAYOUTS.map(([v, t]) => `<button type="button" data-v="${v}">${t}</button>`).join('')}</div>
     <p class="hint" id="layoutHint"></p>
-    <label class="toggle"><span>QR code <small class="hint">(options in Settings)</small></span><input type="checkbox" id="qr" ${settings.qrEnabled ? 'checked' : ''}></label>
+    <label class="f">QR code <small>(content &amp; size in Settings)</small></label>
+    <div class="seg" id="qrMode"><button type="button" data-v="off">No QR</button><button type="button" data-v="text">QR + text</button><button type="button" data-v="only">QR only</button></div>
     <div class="preview-wrap" style="margin-top:10px"><canvas class="preview" id="pv"></canvas></div>
     <p class="hint" style="text-align:center">${settings.widthMm} × ${settings.heightMm} mm · <a href="#settings" id="sizeLink">size &amp; text settings</a></p>
   </section>
@@ -60,6 +61,8 @@ export function mount(el, params) {
     renderLabel(pv, l, settings);
     pv.style.width = Math.min(pv.width * 1.6, el.clientWidth - 56) + 'px';
     $$('#layout button', el).forEach(b => b.classList.toggle('on', b.dataset.v === settings.layout));
+    const mode = !settings.qrEnabled ? 'off' : settings.qrOnly ? 'only' : 'text';
+    $$('#qrMode button', el).forEach(b => b.classList.toggle('on', b.dataset.v === mode));
     $('#layoutHint', el).textContent = HINTS[settings.layout] || '';
     $('#print', el).textContent = `Print ${settings.copies} label${settings.copies > 1 ? 's' : ''}`;
   }
@@ -69,20 +72,28 @@ export function mount(el, params) {
   $('#inc', el).onclick = () => { $('#cid', el).value = nextId($('#cid', el).value); refresh(); };
   $('#dec', el).onclick = () => { $('#cid', el).value = prevId($('#cid', el).value); refresh(); };
   $('#swap', el).onclick = () => { const f = $('#from', el), t = $('#to', el); [f.value, t.value] = [t.value, f.value]; refresh(); };
-  $('#qr', el).onchange = e => { saveSettings({ qrEnabled: e.target.checked }); refresh(); };
+  $$('#qrMode button', el).forEach(b => b.onclick = () => {
+    saveSettings({ qrEnabled: b.dataset.v !== 'off', qrOnly: b.dataset.v === 'only' });
+    refresh();
+  });
   $('#auto', el).onchange =e => saveSettings({ autoIncrement: e.target.checked });
   $('#sizeLink', el).onclick = e => { e.preventDefault(); dispatchEvent(new CustomEvent('app:go', { detail: { tab: 'settings' } })); };
   stepper(el, input => { saveSettings({ copies: +input.value }); refresh(); });
 
   $('#print', el).onclick = async () => {
     const l = label();
-    if (!l.cableId) { toast('Enter a cable ID', 'err'); $('#cid', el).focus(); return; }
+    const qrOnly = settings.qrEnabled && settings.qrOnly;
+    if (qrOnly ? !qrText(l, settings) : !(l.cableId || l.from || l.to || l.note)) {
+      toast(qrOnly ? 'Nothing to put in the QR code' : 'Enter a cable ID, from/to or a note', 'err');
+      $('#cid', el).focus();
+      return;
+    }
     const btn = $('#print', el);
     btn.disabled = true; btn.textContent = 'Printing…';
     try {
       await printLabels([l], settings.copies);
-      toast(`Printed ${l.cableId}`, 'ok');
-      if (settings.autoIncrement) $('#cid', el).value = nextId(l.cableId);
+      toast(`Printed ${labelName(l)}`, 'ok');
+      if (settings.autoIncrement && l.cableId) $('#cid', el).value = nextId(l.cableId);
     } catch (e) {
       if (e.name !== 'NotFoundError') toast(errorText(e), 'err');
     } finally {

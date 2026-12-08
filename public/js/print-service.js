@@ -58,7 +58,7 @@ export async function shareImage(label) {
   const name = `label-${(label.cableId || 'cable').replace(/[^\w-]+/g, '_')}.png`;
   const file = new File([blob], name, { type: 'image/png' });
   if (navigator.canShare?.({ files: [file] })) {
-    try { await navigator.share({ files: [file], title: label.cableId }); return; }
+    try { await navigator.share({ files: [file], title: label.cableId || 'Cable label' }); return; }
     catch (e) { if (e.name === 'AbortError') return; }
   }
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: name });

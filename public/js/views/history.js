@@ -1,6 +1,6 @@
 import { $, $$, esc, toast, errorText } from '../ui.js';
 import { history, settings } from '../store.js';
-import { routeText } from '../render.js';
+import { routeText, labelName } from '../render.js';
 import { toCsv } from '../csv.js';
 import { printLabels } from '../print-service.js';
 
@@ -33,7 +33,7 @@ export function mount(el) {
     $('#list', el).innerHTML = shown.length ? shown.map(h => `
       <li data-id="${esc(h.id)}">
         <div class="main">
-          <div class="id">${esc(h.cableId)}</div>
+          <div class="id">${esc(h.cableId || '—')}</div>
           <div class="sub">${esc(routeText(h) || '—')}${h.note ? ' · ' + esc(h.note) : ''}</div>
           <div class="sub">${new Date(h.printedAt).toLocaleString()} · ×${h.copies}</div>
         </div>
@@ -53,7 +53,7 @@ export function mount(el) {
     if (btn.dataset.act === 'del') { history.remove(id); render(); return; }
     if (btn.dataset.act === 'edit') { dispatchEvent(new CustomEvent('app:go', { detail: { tab: 'print', params: { label } } })); return; }
     btn.disabled = true; btn.textContent = '…';
-    try { await printLabels([label], settings.copies); toast(`Reprinted ${h.cableId}`, 'ok'); render(); }
+    try { await printLabels([label], settings.copies); toast(`Reprinted ${labelName(h)}`, 'ok'); render(); }
     catch (err) { if (err.name !== 'NotFoundError') toast(errorText(err), 'err'); btn.disabled = false; btn.textContent = 'Reprint'; }
   });
 

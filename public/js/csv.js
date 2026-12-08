@@ -34,11 +34,11 @@ export function rowsToLabels(rows) {
   const head = rows[0].map(h => h.toLowerCase());
   const has = re => head.findIndex(h => re.test(h));
   const idx = { id: has(/^(id|cable|cable.?id|label|name)$/), from: has(/^(from|source|a|src|de)$/), to: has(/^(to|dest|destination|b|dst|vers)$/), note: has(/^(note|notes|comment|desc|description)$/) };
-  const hasHeader = idx.id >= 0;
+  const hasHeader = Object.values(idx).some(i => i >= 0);
   const map = hasHeader ? idx : { id: 0, from: 1, to: 2, note: 3 };
   return rows.slice(hasHeader ? 1 : 0)
     .map(r => ({ cableId: r[map.id] || '', from: r[map.from] || '', to: r[map.to] || '', note: r[map.note] || '' }))
-    .filter(l => l.cableId);
+    .filter(l => l.cableId || l.from || l.to || l.note); // the ID is optional
 }
 
 export function toCsv(items) {

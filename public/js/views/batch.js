@@ -115,7 +115,7 @@ export function mount(el) {
     ul.innerHTML = state.labels.length
       ? state.labels.map((l, i) => `
         <li><input type="checkbox" data-i="${i}" ${state.selected.has(i) ? 'checked' : ''} style="width:22px;height:22px">
-          <div class="main"><div class="id">${esc(l.cableId)}</div><div class="sub">${esc(routeText(l) || '—')}${l.note ? ' · ' + esc(l.note) : ''}</div></div></li>`).join('')
+          <div class="main"><div class="id">${esc(l.cableId || '—')}</div><div class="sub">${esc(routeText(l) || '—')}${l.note ? ' · ' + esc(l.note) : ''}</div></div></li>`).join('')
       : `<li class="empty">No labels yet</li>`;
     $$('input[data-i]', ul).forEach(cb => cb.onchange = () => {
       cb.checked ? state.selected.add(+cb.dataset.i) : state.selected.delete(+cb.dataset.i);

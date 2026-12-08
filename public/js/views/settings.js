@@ -9,11 +9,12 @@ function qrInfo() {
   if (!settings.qrEnabled) return '';
   if (settings.layout === 'wrap') return 'QR codes are not printed on the Wrap layout.';
   const text = qrText(draft, settings);
-  if (!text) return 'Nothing to encode yet (empty cable ID).';
+  if (!text) return 'Nothing to encode yet (empty cable ID — or choose other QR content).';
   let qr;
   try { qr = encodeQr(text, settings.qrEcc); } catch { return 'Too much text for a QR code on this label — shorten the content.'; }
   // Approximate side available: label height minus padding (or the fixed size)
-  const avail = +settings.qrSize > 0 ? settings.qrSize * DPMM : settings.heightMm * DPMM * 0.88;
+  const avail = +settings.qrSize > 0 ? settings.qrSize * DPMM
+    : Math.min(settings.heightMm, settings.qrOnly ? settings.widthMm : settings.heightMm) * DPMM * 0.88;
   const dots = Math.floor(avail / (qr.size + 4));
   const warn = dots < 2 ? ' ⚠ Too small to scan reliably — make the label/QR bigger or use less text.' : '';
   return `Encodes "${text.length > 40 ? text.slice(0, 40) + '…' : text}" · ${qr.size}×${qr.size} modules · ${(dots / DPMM).toFixed(2)} mm per module.${warn}`;
@@ -73,6 +74,9 @@ export function mount(el) {
       <option value="0">Normal (0°)</option><option value="90">Rotated right (90°)</option>
       <option value="180">Upside down (180°)</option><option value="270">Rotated left (270°)</option>
     </select>
+    <label class="f">Long text</label>
+    <div class="seg" data-seg="textFit"><button type="button" data-v="wrap">New lines (keep size)</button><button type="button" data-v="shrink">Shrink to one line</button></div>
+    <p class="hint">With a fixed size, text that needs more lines than fit on the label is cut off — check the preview.</p>
 
     <div id="flagBox">
       <h2 style="margin-top:16px">Flag options</h2>
@@ -88,6 +92,7 @@ export function mount(el) {
     <h2 style="margin-top:16px">QR code</h2>
     <label class="toggle"><span>Add a QR code</span><input type="checkbox" id="qrEnabled"></label>
     <div id="qrBox">
+      <label class="toggle"><span>QR code only (hide the text)</span><input type="checkbox" id="qrOnly"></label>
       <label class="f" for="qrContent">QR contains</label>
       <select id="qrContent" data-key="qrContent">
         <option value="id">Cable ID only</option>
@@ -97,8 +102,8 @@ export function mount(el) {
       <div id="qrTplBox"><label class="f" for="qrTemplate">Custom content</label>
         <input id="qrTemplate" data-key="qrTemplate" autocomplete="off" autocapitalize="off" placeholder="https://inventory.example/cable/{id}">
         <p class="hint">Placeholders: {id} {from} {to} {note}</p></div>
-      <label class="f">QR position (next to the text)</label>
-      <div class="seg" data-seg="qrPosition"><button type="button" data-v="left">Left</button><button type="button" data-v="right">Right</button></div>
+      <div id="qrPosBox"><label class="f">QR position (next to the text)</label>
+      <div class="seg" data-seg="qrPosition"><button type="button" data-v="left">Left</button><button type="button" data-v="right">Right</button></div></div>
       <div class="row">
         ${num('qrSize', 'QR size (mm, 0 = auto)', 0.5, 'min="0" max="60"')}
         <div><label class="f" for="qrEcc">Damage tolerance</label><select id="qrEcc" data-key="qrEcc">
@@ -141,7 +146,7 @@ export function mount(el) {
   const tpl = $('#qrTemplate', el);
   tpl.value = settings.qrTemplate;
   tpl.addEventListener('input', () => { saveSettings({ qrTemplate: tpl.value }); preview(); });
-  for (const id of ['rotate', 'border', 'invert', 'flagFlip', 'qrEnabled']) {
+  for (const id of ['rotate', 'border', 'invert', 'flagFlip', 'qrEnabled', 'qrOnly']) {
     const cb = $(`#${id}`, el);
     cb.checked = !!settings[id];
     cb.onchange = () => { saveSettings({ [id]: cb.checked }); preview(); };
@@ -160,6 +165,7 @@ export function mount(el) {
     $('#flagBox', el).hidden = settings.layout !== 'flag';
     $('#qrBox', el).hidden = !settings.qrEnabled;
     $('#qrTplBox', el).hidden = settings.qrContent !== 'custom';
+    $('#qrPosBox', el).hidden = !!settings.qrOnly;
     $('#qrInfo', el).textContent = qrInfo();
     const cv = $('#tpv', el);
     renderLabel(cv, draft, settings);

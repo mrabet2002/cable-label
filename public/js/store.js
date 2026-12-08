@@ -10,10 +10,11 @@ export const DEFAULTS = {
   // Text: size in mm (0 = auto-fit), CSS weight, alignment, direction in degrees
   idSize: 0, idWeight: '700', detailSize: 0, detailWeight: '400',
   textAlign: 'center', textValign: 'middle', textRotation: 0,
+  textFit: 'wrap', // long text: 'wrap' onto new lines (size kept) or 'shrink' to one line
   // Flag: halves side by side or at the two ends of the paper; text centred or at the outer ends
   flagAxis: 'side', flagPosition: 'center', flagFlip: false, flagWrapMm: 0,
   // QR code: content = id | details | custom ({id} {from} {to} {note}); size in mm (0 = fit label height)
-  qrEnabled: false, qrContent: 'id', qrTemplate: '', qrSize: 0, qrPosition: 'left', qrEcc: 'M',
+  qrEnabled: false, qrOnly: false, qrContent: 'id', qrTemplate: '', qrSize: 0, qrPosition: 'left', qrEcc: 'M',
   chunk: 100, delay: 20, channel: '', extraService: '',
   presets: [
     { name: '40 × 30 mm', widthMm: 40, heightMm: 30, gapMm: 2, media: 'gap', layout: 'standard' },
@@ -24,7 +25,7 @@ export const DEFAULTS = {
 export const PRESET_KEYS = ['widthMm', 'heightMm', 'gapMm', 'media', 'layout',
   'idSize', 'idWeight', 'detailSize', 'detailWeight', 'textAlign', 'textValign', 'textRotation',
   'flagAxis', 'flagPosition', 'flagFlip', 'flagWrapMm',
-  'qrEnabled', 'qrContent', 'qrTemplate', 'qrSize', 'qrPosition', 'qrEcc'];
+  'textFit', 'qrEnabled', 'qrOnly', 'qrContent', 'qrTemplate', 'qrSize', 'qrPosition', 'qrEcc'];
 
 const read = (k, fallback) => {
   try { const v = JSON.parse(localStorage.getItem(k)); return v ?? fallback; } catch { return fallback; }

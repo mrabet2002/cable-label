@@ -7,6 +7,9 @@ const FONT = 'Arial, Helvetica, sans-serif';
 
 export const routeText = l => (l.from || l.to) ? `${l.from || '?'} → ${l.to || '?'}` : '';
 
+/** Short name for messages and lists (the cable ID is optional). */
+export const labelName = l => l.cableId || routeText(l) || l.note || 'label';
+
 /** Font size that fits `maxW`, starting from `size` (px). */
 function fitWidth(ctx, text, size, maxW, weight) {
   size = Math.max(6, Math.floor(size));
@@ -30,29 +33,81 @@ function inBox(ctx, x, y, w, h, deg, draw) {
   ctx.restore();
 }
 
-/** Text block: big ID, route line, optional note, aligned inside (0,0,w,h). */
+/** Splits text into lines no wider than maxW at the current font; very long words are cut. */
+function wrapLines(ctx, text, maxW) {
+  const lines = [];
+  let line = '';
+  const fits = s => ctx.measureText(s).width <= maxW;
+  for (const word of text.split(/\s+/).filter(Boolean)) {
+    const tryLine = line ? `${line} ${word}` : word;
+    if (fits(tryLine)) { line = tryLine; continue; }
+    if (line) lines.push(line);
+    // Word alone too wide → cut it into pieces that fit
+    let rest = word;
+    if (!fits(rest)) lines.cut = true;
+    while (!fits(rest) && rest.length > 1) {
+      let n = rest.length - 1;
+      while (n > 1 && !fits(rest.slice(0, n))) n--;
+      lines.push(rest.slice(0, n));
+      rest = rest.slice(n);
+    }
+    line = rest;
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+/**
+ * Text block: ID, route line, note (each optional), aligned inside (0,0,w,h).
+ * t.fit = 'wrap'  → long text goes onto new lines; fixed sizes are never reduced,
+ *                   auto sizes take the largest size whose wrapped text fits.
+ * t.fit = 'shrink'→ one line per row, shrunk to the width (previous behaviour).
+ */
 function block(ctx, w, h, l, t, align, valign) {
   const pad = Math.max(4, Math.round(Math.min(w, h) * 0.06));
   const innerW = w - 2 * pad, innerH = h - 2 * pad;
-  const route = routeText(l), note = (l.note || '').trim();
-  const rows = [{ text: l.cableId || '', weight: t.idWeight, mm: +t.idSize, share: 0.55 }];
+  const route = routeText(l), note = (l.note || '').trim(), id = (l.cableId || '').trim();
+  const rows = [];
+  if (id) rows.push({ text: id, weight: t.idWeight, mm: +t.idSize, share: 0.55 });
   if (route) rows.push({ text: route, weight: t.detailWeight, mm: +t.detailSize, share: 0.27 });
   if (note) rows.push({ text: note, weight: t.detailWeight, mm: +t.detailSize * 0.8, share: 0.18 });
+  if (!rows.length) return;
   const shares = rows.reduce((n, r) => n + r.share, 0);
-  for (const r of rows) {
-    const wanted = r.mm > 0 ? r.mm * DPMM : (innerH * r.share / shares) * 0.85;
-    r.size = fitWidth(ctx, r.text, wanted, innerW, r.weight);
-    r.lineH = r.size * 1.15;
+  const base = r => r.mm > 0 ? r.mm * DPMM : (innerH * r.share / shares) * 0.85;
+
+  if (t.fit === 'shrink') {
+    for (const r of rows) { r.size = fitWidth(ctx, r.text, base(r), innerW, r.weight); r.lines = [r.text]; }
+  } else {
+    // Auto-sized rows scale together until everything fits; fixed rows keep their size.
+    // Returns true when it doesn't fit: too tall, or an auto-sized row had to cut a word.
+    const tooBig = k => {
+      let total = 0, autoCut = false;
+      for (const r of rows) {
+        r.size = Math.max(6, Math.floor(r.mm > 0 ? base(r) : base(r) * k));
+        ctx.font = `${r.weight} ${r.size}px ${FONT}`;
+        r.lines = wrapLines(ctx, r.text, innerW);
+        if (r.lines.cut && !(r.mm > 0)) autoCut = true;
+        total += r.lines.length * r.size * 1.15;
+      }
+      return total > innerH || autoCut;
+    };
+    // Start a bit larger than the one-line size: wrapping frees width, so text can grow.
+    let k = 1.6;
+    while (tooBig(k) && rows.some(r => !(r.mm > 0) && r.size > 6)) k *= 0.94;
   }
-  const total = rows.reduce((n, r) => n + r.lineH, 0);
+
+  for (const r of rows) r.lineH = r.size * 1.15;
+  const total = rows.reduce((n, r) => n + r.lines.length * r.lineH, 0);
   let y = pad + (valign === 'top' ? 0 : valign === 'bottom' ? innerH - total : (innerH - total) / 2);
   const x = align === 'left' ? pad : align === 'right' ? w - pad : w / 2;
   ctx.textAlign = align === 'left' ? 'left' : align === 'right' ? 'right' : 'center';
   ctx.textBaseline = 'middle';
   for (const r of rows) {
     ctx.font = `${r.weight} ${r.size}px ${FONT}`;
-    ctx.fillText(r.text, x, y + r.lineH / 2);
-    y += r.lineH;
+    for (const line of r.lines) {
+      ctx.fillText(line, x, y + r.lineH / 2);
+      y += r.lineH;
+    }
   }
 }
 
@@ -78,8 +133,17 @@ function makeQr(l, s) {
 
 /** Text block, with the QR code beside it when enabled. Local frame (0,0,w,h). */
 function content(ctx, w, h, l, t, align, valign, qr, s) {
-  if (!qr) return block(ctx, w, h, l, t, align, valign);
+  if (!qr) return s.qrOnly && s.qrEnabled ? undefined : block(ctx, w, h, l, t, align, valign);
   const pad = Math.max(4, Math.round(Math.min(w, h) * 0.06));
+  if (s.qrOnly) {
+    // QR code alone, placed with the text position settings (so flag "outer ends" works too)
+    const max = Math.min(w, h) - 2 * pad;
+    const side = Math.floor(Math.min(max, +s.qrSize > 0 ? s.qrSize * DPMM : max));
+    const qx = align === 'left' ? pad : align === 'right' ? w - pad - side : Math.round((w - side) / 2);
+    const qy = valign === 'top' ? pad : valign === 'bottom' ? h - pad - side : Math.round((h - side) / 2);
+    drawQr(ctx, qr, qx, qy, side);
+    return;
+  }
   const maxSide = Math.min(h - 2 * pad, Math.floor(w * 0.6));
   const side = Math.floor(Math.min(maxSide, +s.qrSize > 0 ? s.qrSize * DPMM : maxSide));
   const right = s.qrPosition === 'right';
@@ -115,7 +179,7 @@ function alignToward(dx, dy, deg, t) {
 
 const textOpts = s => ({
   idSize: s.idSize, idWeight: s.idWeight, detailSize: s.detailSize, detailWeight: s.detailWeight,
-  align: s.textAlign, valign: s.textValign, rotation: +s.textRotation || 0,
+  align: s.textAlign, valign: s.textValign, rotation: +s.textRotation || 0, fit: s.textFit,
 });
 
 function flag(ctx, W, H, l, s, t, qr) {
