@@ -1,0 +1,11 @@
+# Netlify deploys the static site in /public on every push to main.
+# No build step yet; when we move to a Vite/PWA build, set command = "npm run build" and publish = "dist".
+[build]
+  publish = "public"
+  command = ""
+
+# Web Bluetooth needs HTTPS (Netlify provides it). Keep the test page fresh on phones.
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Cache-Control = "no-cache"
