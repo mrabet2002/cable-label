@@ -1,0 +1,100 @@
+import { $, $$, esc, toast, errorText, stepper, stepperHtml } from '../ui.js';
+import { settings, saveSettings, draft, saveDraft } from '../store.js';
+import { renderLabel, nextId } from '../render.js';
+import { printLabels, shareImage } from '../print-service.js';
+
+const LAYOUTS = [['standard', 'Standard'], ['flag', 'Flag'], ['wrap', 'Wrap']];
+
+export function mount(el, params) {
+  if (params?.label) { Object.assign(draft, params.label); saveDraft(); }
+
+  el.innerHTML = `
+  <section class="card">
+    <label class="f" for="cid">Cable ID</label>
+    <div class="row" style="align-items:center">
+      <input id="cid" class="big" autocomplete="off" autocapitalize="characters" value="${esc(draft.cableId)}">
+      <div class="btns" style="flex:none">
+        <button class="btn small secondary" id="dec" type="button" aria-label="Previous ID">−1</button>
+        <button class="btn small secondary" id="inc" type="button" aria-label="Next ID">+1</button>
+      </div>
+    </div>
+    <div class="row" style="align-items:flex-end">
+      <div><label class="f" for="from">From</label><input id="from" autocomplete="off" placeholder="e.g. PP1-12" value="${esc(draft.from)}"></div>
+      <button class="btn small secondary" id="swap" type="button" style="flex:none;height:46px" aria-label="Swap from and to">⇄</button>
+      <div><label class="f" for="to">To</label><input id="to" autocomplete="off" placeholder="e.g. SW2-P24" value="${esc(draft.to)}"></div>
+    </div>
+    <label class="f" for="note">Note (optional)</label>
+    <input id="note" autocomplete="off" placeholder="e.g. VLAN 20 · Cat6" value="${esc(draft.note)}">
+  </section>
+
+  <section class="card">
+    <div class="seg" id="layout">${LAYOUTS.map(([v, t]) => `<button type="button" data-v="${v}">${t}</button>`).join('')}</div>
+    <p class="hint" id="layoutHint"></p>
+    <div class="preview-wrap" style="margin-top:10px"><canvas class="preview" id="pv"></canvas></div>
+    <p class="hint" style="text-align:center">${settings.widthMm} × ${settings.heightMm} mm · <a href="#settings" id="sizeLink">change</a></p>
+  </section>
+
+  <section class="card">
+    <div class="row" style="align-items:center">
+      <div><b>Copies</b><p class="hint">2 = one for each end of the cable</p></div>
+      <div style="flex:none;width:150px">${stepperHtml('copies', settings.copies, 1, 50)}</div>
+    </div>
+    <label class="toggle"><span>Go to next ID after printing</span><input type="checkbox" id="auto" ${settings.autoIncrement ? 'checked' : ''}></label>
+    <button class="btn" id="print" type="button">Print</button>
+    <button class="btn secondary" id="share" type="button">Share as image</button>
+  </section>`;
+
+  const pv = $('#pv', el);
+  const fields = ['cid', 'from', 'to', 'note'];
+  const label = () => ({ cableId: $('#cid', el).value.trim(), from: $('#from', el).value.trim(), to: $('#to', el).value.trim(), note: $('#note', el).value.trim() });
+  const HINTS = {
+    standard: 'One block of text on the label.',
+    flag: 'Text on both halves — fold the middle around the cable so the two halves stick together.',
+    wrap: 'Text repeated in rows — wrap the label around the cable, readable from any side.',
+  };
+
+  function refresh() {
+    const l = label();
+    Object.assign(draft, l); saveDraft();
+    renderLabel(pv, l, settings);
+    pv.style.width = Math.min(pv.width * 1.6, el.clientWidth - 56) + 'px';
+    $$('#layout button', el).forEach(b => b.classList.toggle('on', b.dataset.v === settings.layout));
+    $('#layoutHint', el).textContent = HINTS[settings.layout] || '';
+    $('#print', el).textContent = `Print ${settings.copies} label${settings.copies > 1 ? 's' : ''}`;
+  }
+
+  fields.forEach(id => $(`#${id}`, el).addEventListener('input', refresh));
+  $$('#layout button', el).forEach(b => b.onclick = () => { saveSettings({ layout: b.dataset.v }); refresh(); });
+  $('#inc', el).onclick = () => { $('#cid', el).value = nextId($('#cid', el).value); refresh(); };
+  $('#dec', el).onclick = () => { $('#cid', el).value = prevId($('#cid', el).value); refresh(); };
+  $('#swap', el).onclick = () => { const f = $('#from', el), t = $('#to', el); [f.value, t.value] = [t.value, f.value]; refresh(); };
+  $('#auto', el).onchange = e => saveSettings({ autoIncrement: e.target.checked });
+  $('#sizeLink', el).onclick = e => { e.preventDefault(); dispatchEvent(new CustomEvent('app:go', { detail: { tab: 'settings' } })); };
+  stepper(el, input => { saveSettings({ copies: +input.value }); refresh(); });
+
+  $('#print', el).onclick = async () => {
+    const l = label();
+    if (!l.cableId) { toast('Enter a cable ID', 'err'); $('#cid', el).focus(); return; }
+    const btn = $('#print', el);
+    btn.disabled = true; btn.textContent = 'Printing…';
+    try {
+      await printLabels([l], settings.copies);
+      toast(`Printed ${l.cableId}`, 'ok');
+      if (settings.autoIncrement) $('#cid', el).value = nextId(l.cableId);
+    } catch (e) {
+      if (e.name !== 'NotFoundError') toast(errorText(e), 'err');
+    } finally {
+      btn.disabled = false; refresh();
+    }
+  };
+  $('#share', el).onclick = () => shareImage(label()).catch(e => toast(errorText(e), 'err'));
+
+  refresh();
+}
+
+function prevId(id) {
+  const m = /(\d+)(?!.*\d)/.exec(id || '');
+  if (!m || +m[1] === 0) return id;
+  const n = String(+m[1] - 1).padStart(m[1].length, '0');
+  return id.slice(0, m.index) + n + id.slice(m.index + m[1].length);
+}

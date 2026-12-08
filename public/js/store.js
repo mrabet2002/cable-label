@@ -1,0 +1,46 @@
+// Local persistence (works offline, stays on the phone).
+const K = { settings: 'cl.settings', history: 'cl.history', draft: 'cl.draft' };
+const HISTORY_MAX = 2000;
+
+export const DEFAULTS = {
+  widthMm: 40, heightMm: 30, gapMm: 2, media: 'gap',
+  density: 8, speed: 4, offsetX: 0, offsetY: 0,
+  rotate: false, invert: false, border: false,
+  layout: 'standard', copies: 2, autoIncrement: true,
+  chunk: 100, delay: 20, channel: '', extraService: '',
+  presets: [
+    { name: '40 × 30 mm', widthMm: 40, heightMm: 30, gapMm: 2, media: 'gap', layout: 'standard' },
+  ],
+};
+
+const read = (k, fallback) => {
+  try { const v = JSON.parse(localStorage.getItem(k)); return v ?? fallback; } catch { return fallback; }
+};
+const write = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+
+export const settings = Object.assign(structuredClone(DEFAULTS), read(K.settings, {}));
+export function saveSettings(patch = {}) {
+  Object.assign(settings, patch);
+  write(K.settings, settings);
+}
+
+export const draft = Object.assign({ cableId: 'A-001', from: '', to: '', note: '' }, read(K.draft, {}));
+export const saveDraft = () => write(K.draft, draft);
+
+export const history = {
+  all: () => read(K.history, []),
+  add(labels, copies) {
+    const now = new Date().toISOString();
+    const list = read(K.history, []);
+    for (const l of labels) {
+      list.unshift({
+        id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random()),
+        cableId: l.cableId, from: l.from || '', to: l.to || '', note: l.note || '',
+        copies, printedAt: now,
+      });
+    }
+    write(K.history, list.slice(0, HISTORY_MAX));
+  },
+  remove(id) { write(K.history, read(K.history, []).filter(h => h.id !== id)); },
+  clear() { write(K.history, []); },
+};
